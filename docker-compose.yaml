@@ -12,6 +12,7 @@ services:
       POST_BILLING: true
       GPT-4O-MINI: "120/3h"
       GPT-4O: "80/3h"
+      GPT-6_3-ASTRA-WM: "20/5h" # gpt-6.3-astra-wm
       GPT-4: "20/3h"
       GPT-4-5: "10/24h"
       GPT-4O-CANMORE: "30/3h"

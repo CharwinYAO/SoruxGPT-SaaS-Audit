@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/genv"
 	"github.com/gogf/gf/v2/text/gstr"
 	"github.com/gogf/gf/v2/util/gconv"
 	"golang.org/x/time/rate"
@@ -127,16 +128,42 @@ func limiterKey(token, model string, multiplier int) string {
 	return token + "|" + gstr.ToUpper(model) + "|" + gconv.String(multiplier)
 }
 
+// modelRate receives the canonical uppercase model name.
+func modelRate(ctx g.Ctx, model string) string {
+	if !strings.Contains(model, ".") {
+		return g.Cfg().MustGetWithEnv(ctx, model, "40/3h").String()
+	}
+
+	// GoFrame replaces dots with underscores in env names and treats them as
+	// path separators in YAML. Try literal env names before the legacy lookup.
+	lower := strings.ToLower(model)
+	for _, key := range []string{model, lower} {
+		if value := genv.Get(key); value != nil {
+			return value.String()
+		}
+	}
+	if value := g.Cfg().MustGetWithEnv(ctx, model); value != nil {
+		return value.String()
+	}
+	// Read the root map so a dotted YAML key stays intact.
+	rates := g.Cfg().MustGetWithEnv(ctx, ".").Map()
+	for _, key := range []string{model, lower} {
+		if value, ok := rates[key]; ok {
+			return gconv.String(value)
+		}
+	}
+	return "40/3h"
+}
+
 // GetVisitorWithModel resolves the per-model rate and applies the caller's tier
-// multiplier (>=1). The base rate "<count>/<duration>" is read from env/config
-// keyed by the uppercased model name; count is multiplied, duration is not.
+// multiplier (>=1). Count is multiplied, duration is not.
 // burst follows count so paid tiers can also burst proportionally.
 func GetVisitorWithModel(ctx g.Ctx, token, model string, multiplier int) (limit int, per time.Duration, limiter *ModelLimiter, err error) {
 	if multiplier < 1 {
 		multiplier = 1
 	}
 	model = gstr.ToUpper(model)
-	modelrate := g.Cfg().MustGetWithEnv(ctx, model, "40/3h").String()
+	modelrate := modelRate(ctx, model)
 	modelratearr := strings.Split(modelrate, "/")
 	if len(modelratearr) != 2 {
 		modelratearr = []string{"40", "3h"}
