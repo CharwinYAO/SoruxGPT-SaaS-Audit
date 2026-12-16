@@ -1,6 +1,7 @@
 package api
 
 import (
+	"auditlimit/config"
 	"strings"
 	"sync"
 	"time"
@@ -119,13 +120,17 @@ func getVisitorByKey(key string) *ModelLimiter {
 	return nil
 }
 
-// limiterKey is the canonical visitors-map key for a given (token, model, tier
-// multiplier) triple. Embedding the multiplier means a tier upgrade or downgrade
+// limiterKey resolves the same model or group key for pre-call and reservation
+// callbacks. Embedding the multiplier means a tier upgrade or downgrade
 // takes effect on the very next request: the new multiplier yields a different
 // key, so a fresh limiter is provisioned at the new rate. The stale limiter
 // stays in the map idle and is evicted by CleanupVisitors after one Per window.
 func limiterKey(token, model string, multiplier int) string {
-	return token + "|" + gstr.ToUpper(model) + "|" + gconv.String(multiplier)
+	model = gstr.ToUpper(model)
+	if group, ok := config.ModelLimitGroups[model]; ok {
+		model = group.Key
+	}
+	return token + "|" + model + "|" + gconv.String(multiplier)
 }
 
 // modelRate receives the canonical uppercase model name.
@@ -155,21 +160,27 @@ func modelRate(ctx g.Ctx, model string) string {
 	return "40/3h"
 }
 
-// GetVisitorWithModel resolves the per-model rate and applies the caller's tier
-// multiplier (>=1). Count is multiplied, duration is not.
-// burst follows count so paid tiers can also burst proportionally.
-func GetVisitorWithModel(ctx g.Ctx, token, model string, multiplier int) (limit int, per time.Duration, limiter *ModelLimiter, err error) {
-	if multiplier < 1 {
-		multiplier = 1
+func baseModelLimit(ctx g.Ctx, model string) (int, time.Duration, error) {
+	if group, ok := config.ModelLimitGroups[model]; ok {
+		return group.Count, group.Per, nil
 	}
-	model = gstr.ToUpper(model)
 	modelrate := modelRate(ctx, model)
 	modelratearr := strings.Split(modelrate, "/")
 	if len(modelratearr) != 2 {
 		modelratearr = []string{"40", "3h"}
 	}
-	base := gconv.Int(modelratearr[0])
-	per, err = time.ParseDuration(modelratearr[1])
+	per, err := time.ParseDuration(modelratearr[1])
+	return gconv.Int(modelratearr[0]), per, err
+}
+
+// GetVisitorWithModel resolves the group or individual rate and applies the
+// caller's tier multiplier to the count and burst, keeping the duration fixed.
+func GetVisitorWithModel(ctx g.Ctx, token, model string, multiplier int) (limit int, per time.Duration, limiter *ModelLimiter, err error) {
+	if multiplier < 1 {
+		multiplier = 1
+	}
+	model = gstr.ToUpper(model)
+	base, per, err := baseModelLimit(ctx, model)
 	if err != nil {
 		return 0, 0, nil, err
 	}

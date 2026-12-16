@@ -15,9 +15,9 @@ import (
 // Identified by an opaque ID surfaced to the share-2026 caller via the
 // X-Reservation-Id response header on /audit_limit success.
 type reservation struct {
-	Token     string    // raw bearer ticket from pre-call
-	Model     string    // uppercased model used as part of the limiter key
-	Key       string    // token + "|" + Model — the visitors map key
+	Token     string // raw bearer ticket from pre-call
+	Model     string // requested model, uppercased
+	Key       string // visitors key for the original token, model or group, and tier
 	CreatedAt time.Time
 }
 

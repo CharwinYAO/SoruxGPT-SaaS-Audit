@@ -8,11 +8,11 @@ services:
     environment:
       PORT: 8080
       OAUTH: 'http://154.64.230.196:9862/api/auth/oauth'
-      AuthUrlMap: "share.gptpanda.net=chat2.gptpanda.net,share.gptcat.cc=chat2.gptcat.cc"
+      AUTHURL_MAP: "share.gptpanda.net=chat2.gptpanda.net,share.gptcat.cc=chat2.gptcat.cc"
       POST_BILLING: true
       GPT-4O-MINI: "120/3h"
       GPT-4O: "80/3h"
-      GPT-6_3-ASTRA-WM: "20/5h" # gpt-6.3-astra-wm
+      MODEL_LIMIT_GROUPS: "gpt-6.3-astra-wm,gpt-6-astra-wm=10/5h"
       GPT-4: "20/3h"
       GPT-4-5: "10/24h"
       GPT-4O-CANMORE: "30/3h"

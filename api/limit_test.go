@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"auditlimit/api"
+	"auditlimit/config"
 	"os"
 	"testing"
 	"time"
@@ -12,7 +13,44 @@ import (
 	"github.com/gogf/gf/v2/util/guid"
 )
 
+func useModelLimitGroups(t *testing.T, raw string) {
+	t.Helper()
+	groups, err := config.ParseModelLimitGroups(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := config.ModelLimitGroups
+	config.ModelLimitGroups = groups
+	t.Cleanup(func() { config.ModelLimitGroups = previous })
+}
+
+const astraGroup = "gpt-6.3-astra-wm,gpt-6-astra-wm=10/5h"
+
+func TestGetVisitorWithModel_SharedLimit(t *testing.T) {
+	useModelLimitGroups(t, astraGroup+";other-a,other-b=10/5h")
+	t.Setenv("GPT-6.3-ASTRA-WM", "20/5h")
+	token := guid.S()
+	lookup := func(ticket, model string, multiplier int) *api.ModelLimiter {
+		t.Helper()
+		n, per, limiter, err := api.GetVisitorWithModel(gctx.New(), ticket, model, multiplier)
+		if err != nil || n != 10*multiplier || per != 5*time.Hour {
+			t.Fatalf("%s: got %d/%v, err=%v", model, n, per, err)
+		}
+		return limiter
+	}
+	shared := lookup(token, "GPT-6.3-astra-wm", 1)
+	if shared != lookup(token, "gpt-6-astra-wm", 1) {
+		t.Fatal("group members must share a limiter")
+	}
+	if shared == lookup(guid.S(), "gpt-6-astra-wm", 1) ||
+		shared == lookup(token, "gpt-6-astra-wm", 5) ||
+		shared == lookup(token, "other-a", 1) {
+		t.Fatal("different tokens, tiers and groups must have distinct limiters")
+	}
+}
+
 func TestGetVisitorWithModel_DottedName(t *testing.T) {
+	useModelLimitGroups(t, "")
 	const model = "gpt-6.3-astra-wm"
 	// Isolate YAML and fallback cases from the deployment environment.
 	for _, key := range []string{model, "GPT-6.3-ASTRA-WM", "GPT-6_3-ASTRA-WM"} {

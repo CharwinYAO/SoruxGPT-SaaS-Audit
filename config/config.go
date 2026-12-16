@@ -21,6 +21,7 @@ var (
 	SyncAdmitPostUrl = ""
 	OAUTH			 = ""
 	AuthUrlMap       = make(map[string]string)
+	ModelLimitGroups map[string]ModelLimitGroup
 
 	// ReservationTTL bounds how long a pre-debited reservation may live before
 	// the cleanup goroutine commits it (per the timeout=commit policy: tokens
@@ -56,6 +57,13 @@ func init() {
 		PORT = port
 	}
 	g.Log().Info(ctx, "PORT:", PORT)
+
+	groups, err := ParseModelLimitGroups(g.Cfg().MustGetWithEnv(ctx, "MODEL_LIMIT_GROUPS").String())
+	if err != nil {
+		g.Log().Fatal(ctx, "Invalid MODEL_LIMIT_GROUPS:", err)
+	}
+	ModelLimitGroups = groups
+
 	oaikey := g.Cfg().MustGetWithEnv(ctx, "OAIKEY").String()
 	// oaikey 不为空
 	if oaikey != "" {
